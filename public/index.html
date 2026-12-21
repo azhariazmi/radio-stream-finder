@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090914">
+<meta name="description" content="Discover Malaysian radio stations, inspect live stream URLs, podcasts and embeddable radio players.">
+<meta name="robots" content="index,follow">
+<title>Azhari Radio Stream Finder</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='85'%3E📻%3C/text%3E%3C/svg%3E">
+<style>
+:root{color-scheme:dark;--bg:#090914;--panel:#151522;--panel2:#1d1b30;--line:#302c48;--text:#f5f1ff;--muted:#aaa4c4;--pink:#ff5cc8;--purple:#9b72ff;--cyan:#50e6e0;--good:#62e6a7;--bad:#ff778d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 10% 0%,#28204a 0,transparent 38%),radial-gradient(ellipse at 90% 10%,#351638 0,transparent 30%),var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}button,input,select{font:inherit}button{cursor:pointer;border:0;color:#fff;font-weight:700;border-radius:12px;padding:11px 15px;background:linear-gradient(120deg,#865cff,#d64eb5)}button:disabled{opacity:.5;cursor:wait}.wrap{max-width:1100px;margin:auto;padding:22px 16px 60px}.hero{display:flex;align-items:center;gap:14px;margin:10px 0 22px}.logo{width:54px;height:54px;border-radius:17px;display:grid;place-items:center;font-size:29px;background:linear-gradient(135deg,#9b72ff,#ff5cc8);box-shadow:0 0 28px #9b72ff55}.hero h1{font-size:clamp(22px,5vw,34px);line-height:1.1;margin:0}.hero p{margin:5px 0 0;color:var(--muted)}.panel{background:#151522eF;border:1px solid var(--line);border-radius:20px;padding:18px;margin:14px 0;box-shadow:0 12px 40px #0003}.scanrow{display:flex;gap:9px}.scanrow input{min-width:0;flex:1}.field{width:100%;border:1px solid var(--line);background:#0e0d19;color:var(--text);padding:13px;border-radius:12px;outline:none}.field:focus{border-color:var(--purple)}.hint,.muted{color:var(--muted);font-size:13px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{padding:14px;border-radius:15px;background:var(--panel2);border:1px solid var(--line)}.stat strong{display:block;font-size:25px;color:var(--cyan)}.stat span{font-size:12px;color:var(--muted)}.tabs{display:flex;gap:7px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:thin}.tab{white-space:nowrap;background:#25223a;border:1px solid var(--line);padding:9px 13px;border-radius:999px;color:var(--muted)}.tab.active{background:linear-gradient(120deg,#7851e8,#b640a3);color:white;border-color:transparent}.toolbar{display:flex;gap:9px;align-items:center;margin:10px 0}.toolbar input{flex:1;min-width:0}.secondary{background:#2b2840;border:1px solid var(--line)}.items{display:grid;gap:10px}.item{background:#100f1c;border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}.item h3{margin:0 0 5px;font-size:16px;overflow-wrap:anywhere}.item p{margin:5px 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}.url{font-size:12px;color:var(--cyan);overflow-wrap:anywhere;word-break:break-word}.actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.actions button{font-size:12px;padding:8px 11px}.status{color:var(--good)}.empty{padding:28px 12px;text-align:center;color:var(--muted)}.message{margin-top:10px;color:var(--cyan);font-size:13px;overflow-wrap:anywhere}.error{color:var(--bad)}.footer{text-align:center;color:var(--muted);font-size:12px;padding:24px 0}.hidden{display:none!important}@media(max-width:600px){.wrap{padding:16px 12px 45px}.panel{padding:14px;border-radius:17px}.scanrow{flex-direction:column}.scanrow button{width:100%}.stats{grid-template-columns:repeat(2,1fr)}.hero{align-items:flex-start}.toolbar{flex-wrap:wrap}.toolbar input{flex-basis:100%}}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header class="hero"><div class="logo">📻</div><div><h1>Azhari Radio Stream Finder</h1><p>Discover • Inspect • Test • Export</p></div></header>
+<section class="panel">
+<h2 style="margin:0 0 10px">🔎 Scan a radio website</h2>
+<form id="scanForm" class="scanrow"><input id="scanUrl" class="field" type="url" placeholder="https://example.com/radio" required><button id="scanBtn">Scan website</button></form>
+<p class="hint">Scans public page HTML for direct audio streams, podcast feeds and player/widget links. JavaScript-only players may not be detected. New discoveries are saved as unverified until tested.</p>
+<div id="message" class="message" aria-live="polite"></div>
+</section>
+<section class="stats">
+<div class="stat"><strong id="stationCount">—</strong><span>Stations</span></div><div class="stat"><strong id="streamCount">—</strong><span>Streams</span></div><div class="stat"><strong id="podcastCount">—</strong><span>Podcast feeds</span></div><div class="stat"><strong id="widgetCount">—</strong><span>Widgets</span></div>
+</section>
+<section class="panel">
+<nav class="tabs" id="tabs">
+<button class="tab active" data-type="stations">Stations</button><button class="tab" data-type="streams">Streams</button><button class="tab" data-type="podcasts">Podcasts</button><button class="tab" data-type="widgets">Widgets</button><button class="tab" data-type="sources">Sources</button><button class="tab" data-type="scans">Scan history</button>
+</nav>
+<div class="toolbar"><input id="search" class="field" placeholder="Search current list…"><button class="secondary" id="refresh">↻ Refresh</button><select id="exportFormat" class="field" style="max-width:105px"><option value="json">JSON</option><option value="csv">CSV</option></select><button id="export">Export</button></div>
+<div id="results" class="items"><div class="empty">Loading database…</div></div>
+</section>
+<div class="footer">Azhari Universe · Radio Stream Finder · Cloudflare Workers + D1</div>
+</main>
+<script>
+const $=s=>document.querySelector(s);let active="stations",cache={};
+const labels={stations:"Stations",streams:"Streams",podcasts:"Podcasts",widgets:"Widgets",sources:"Sources",scans:"Scan history"};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function link(u){return /^https?:\/\//i.test(u||"")?'<a class="url" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+esc(u)+'</a>':'<span class="url">'+esc(u)+'</span>'}
+function render(){
+ const q=$("#search").value.toLowerCase().trim(),rows=(cache[active]||[]).filter(x=>JSON.stringify(x).toLowerCase().includes(q));
+ if(!rows.length){$("#results").innerHTML='<div class="empty">No '+labels[active].toLowerCase()+' found.</div>';return}
+ $("#results").innerHTML=rows.map(x=>{
+  let title=x.name||x.title||x.station_name||x.target_url||("Record #"+x.id);
+  let url=x.stream_url||x.feed_url||x.widget_url||x.website_url||x.base_url||"";
+  let meta=[x.format,x.provider,x.country,x.genre,x.language,x.status,x.scan_type,x.source_type].filter(Boolean).join(" · ");
+  return '<article class="item"><h3>'+esc(title)+'</h3>'+(meta?'<p>'+esc(meta)+'</p>':'')+(url?link(url):'')+(x.error_message?'<p class="error">'+esc(x.error_message)+'</p>':'')+(x.discovered_from?'<p>Found on: '+link(x.discovered_from)+'</p>':'')+(x.last_scanned_at?'<p>Last scanned: '+esc(x.last_scanned_at)+'</p>':'')+'<div class="actions">'+(x.stream_url?'<button class="secondary" data-copy="'+esc(x.stream_url)+'">Copy URL</button><button class="secondary" data-play="'+esc(x.stream_url)+'">▶ Test stream</button>':'')+(x.feed_url?'<button class="secondary" data-copy="'+esc(x.feed_url)+'">Copy feed</button>':'')+(x.widget_url?'<button class="secondary" data-copy="'+esc(x.widget_url)+'">Copy widget URL</button>':'')+'</div></article>'
+ }).join("");
+}
+async function load(type){
+ const r=await fetch("/api/"+type);const d=await r.json();if(!d.success)throw Error(d.error||"Could not load "+type);cache[type]=d.results||[];render();
+}
+async function refresh(){
+ $("#results").innerHTML='<div class="empty">Refreshing…</div>';
+ try{await Promise.all(Object.keys(labels).map(load));$("#stationCount").textContent=cache.stations.length;$("#streamCount").textContent=cache.streams.length;$("#podcastCount").textContent=cache.podcasts.length;$("#widgetCount").textContent=cache.widgets.length;render()}
+ catch(e){$("#results").innerHTML='<div class="empty error">'+esc(e.message)+'</div>'}
+}
+$("#scanForm").addEventListener("submit",async e=>{
+ e.preventDefault();const btn=$("#scanBtn"),msg=$("#message");btn.disabled=true;msg.textContent="Scanning page…";
+ try{const r=await fetch("/api/scan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({url:$("#scanUrl").value.trim()})});const d=await r.json();if(!d.success)throw Error(d.error||"Scan failed");const x=d.result;msg.textContent="Scan complete · "+x.streams.length+" streams · "+x.feeds.length+" feeds · "+x.widgets.length+" widgets. "+x.note;msg.className="message";await refresh();if(x.streams.length){active="streams";document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.type===active));render()}}
+ catch(err){msg.textContent=err.message;msg.className="message error"}finally{btn.disabled=false}
+});
+$("#tabs").addEventListener("click",e=>{const b=e.target.closest("[data-type]");if(!b)return;active=b.dataset.type;document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));render()});
+$("#search").addEventListener("input",render);$("#refresh").addEventListener("click",refresh);
+$("#export").addEventListener("click",()=>location.href="/api/export?type="+encodeURIComponent(active)+"&format="+encodeURIComponent($("#exportFormat").value));
+$("#results").addEventListener("click",async e=>{
+ const c=e.target.closest("[data-copy]");if(c){try{await navigator.clipboard.writeText(c.dataset.copy);c.textContent="Copied ✓"}catch{c.textContent="Copy unavailable"}}
+ const p=e.target.closest("[data-play]");if(p){const w=window.open("","_blank");if(w)w.document.write('<title>Stream test</title><audio controls autoplay src="'+esc(p.dataset.play)+'"></audio><p>If playback does not start, the stream may block browser playback or require a compatible player.</p>')}
+});
+refresh();
+</script>
+</body>
+</html>
