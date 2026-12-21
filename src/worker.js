@@ -1,4 +1,11 @@
-const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+const ALLOWED_ORIGIN = "https://radio-stream-finder.vercel.app";
+const CORS_HEADERS = {
+  "access-control-allow-origin": ALLOWED_ORIGIN,
+  "access-control-allow-methods": "GET,POST,OPTIONS",
+  "access-control-allow-headers": "content-type",
+  "vary": "Origin"
+};
+const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...CORS_HEADERS };
 const MAX_HTML = 1_500_000;
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
@@ -104,7 +111,7 @@ async function scan(env, target) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (request.method === "OPTIONS") return new Response(null, { headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type" } });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
     try {
       if (url.pathname === "/api/health") return json({ success: true, service: "Azhari Radio Stream Finder", database: !!env.DB });
       if (url.pathname === "/api/scan" && request.method === "POST") {
@@ -141,13 +148,13 @@ export default {
         const queries = { sources: routes["/api/sources"], stations: routes["/api/stations"], streams: routes["/api/streams"], podcasts: routes["/api/podcasts"], widgets: routes["/api/widgets"], scans: routes["/api/scans"] };
         if (!queries[type] || !["json","csv"].includes(format)) return json({ success: false, error: "Unsupported export type or format" }, 400);
         const { results } = await env.DB.prepare(queries[type]).all();
-        if (format === "json") return new Response(JSON.stringify(results, null, 2), { headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="' + type + '.json"' } });
+        if (format === "json") return new Response(JSON.stringify(results, null, 2), { headers: { ...CORS_HEADERS, "content-type": "application/json", "content-disposition": 'attachment; filename="' + type + '.json"' } });
         const cols = results.length ? Object.keys(results[0]) : [];
         const csv = [cols.join(","), ...results.map(row => cols.map(k => '"' + String(row[k] ?? "").replace(/"/g, '""') + '"').join(","))].join("\n");
-        return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="' + type + '.csv"' } });
+        return new Response(csv, { headers: { ...CORS_HEADERS, "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="' + type + '.csv"' } });
       }
       if (env.ASSETS) return env.ASSETS.fetch(request);
-      return new Response("Azhari Radio Stream Finder API", { status: 404 });
+      return new Response("Azhari Radio Stream Finder API", { status: 404, headers: CORS_HEADERS });
     } catch (e) { return json({ success: false, error: e.message || "Internal error" }, 500); }
   }
 };
