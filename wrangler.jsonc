@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "azhari-radio-stream-finder",
+  "name": "radio-stream-finder",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-21",
   "workers_dev": true,
