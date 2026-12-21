@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "azhari-radio-stream-finder",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-21",
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "azhari-radio-stream-finder",
+      "database_id": "075147e5-6547-4e5e-a445-cc13d456516f"
+    }
+  ]
+}
