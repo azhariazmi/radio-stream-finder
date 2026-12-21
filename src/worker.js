@@ -45,26 +45,24 @@ async function fetchPage(url) {
   } finally { clearTimeout(timer); }
 }
 function decodeUrl(s) {
-  return s.replace(/&amp;/g, "&").replace(/\\\//g, "/").replace(/&#x3D;/gi, "=").replace(/&quot;/g, '"');
+  return s.replace(/&amp;/g, "&").replace(/&#x3D;/gi, "=").replace(/&quot;/g, '"');
 }
 function extract(html, base) {
   const streams = new Set();
   const feeds = new Set();
   const widgets = new Set();
-  const patterns = [
-    /https?:\\?\/\\?\/[^"'\\s<>\\\\]+?\\.(?:mp3|aac|m4a|ogg|opus|flac)(?:\\?[^"'\\s<>\\\\]*)?/gi,
-    /https?:\\?\/\\?\/[^"'\\s<>\\\\]+?\\.(?:m3u8|pls|m3u)(?:\\?[^"'\\s<>\\\\]*)?/gi
-  ];
-  for (const re of patterns) for (const m of html.matchAll(re)) {
-    try { streams.add(new URL(decodeUrl(m[0]).replace(/\\\\/g, ""), base).href); } catch {}
+  const direct = /https?:\/\/[^"' <>]+?\.(?:mp3|aac|m4a|ogg|opus|flac|m3u8|pls|m3u)(?:\?[^"' <>]*)?/gi;
+  for (const m of html.matchAll(direct)) {
+    try { streams.add(new URL(decodeUrl(m[0]), base).href); } catch {}
   }
-  for (const m of html.matchAll(/(?:href|src|url)\\s*=\\s*["']([^"']+)["']/gi)) {
+  const attrs = /\b(?:href|src|url)\s*=\s*["']([^"']+)["']/gi;
+  for (const m of html.matchAll(attrs)) {
     const raw = decodeUrl(m[1]);
     try {
       const u = new URL(raw, base);
-      if (/\\.(?:rss|xml)(?:$|\\?)/i.test(u.pathname) || /feed|rss/i.test(u.href)) feeds.add(u.href);
+      if (/\.(?:rss|xml)(?:$|\?)/i.test(u.pathname) || /feed|rss/i.test(u.href)) feeds.add(u.href);
       if (u.hostname !== new URL(base).hostname && /widget|player|embed/i.test(u.href)) widgets.add(u.href);
-      if (/\\.(?:mp3|aac|m4a|ogg|opus|flac|m3u8|pls|m3u)$/i.test(u.pathname)) streams.add(u.href);
+      if (/\.(?:mp3|aac|m4a|ogg|opus|flac|m3u8|pls|m3u)$/i.test(u.pathname)) streams.add(u.href);
     } catch {}
   }
   return { streams: [...streams].slice(0, 100), feeds: [...feeds].slice(0, 50), widgets: [...widgets].slice(0, 50) };
