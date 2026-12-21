@@ -1,11 +1,5 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_HTML = 1_500_000;
-const SOURCES = [
-  "radioonline.my",
-  "radio-online.my",
-  "online-radio.my"
-];
-
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
 }
@@ -154,6 +148,7 @@ export default {
         const csv = [cols.join(","), ...results.map(row => cols.map(k => '"' + String(row[k] ?? "").replace(/"/g, '""') + '"').join(","))].join("\n");
         return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="' + type + '.csv"' } });
       }
+      if (env.ASSETS) return env.ASSETS.fetch(request);
       return new Response("Azhari Radio Stream Finder API", { status: 404 });
     } catch (e) { return json({ success: false, error: e.message || "Internal error" }, 500); }
   }
