@@ -88,7 +88,7 @@ function extract(html, base) {
   const map = new Map();
   const feeds = new Set();
   const widgets = new Set();
-  const direct = /https?:\\/\\/[^"' <>\\\\]+?\\.(?:mp3|aac|m4a|ogg|opus|flac|wav|m3u8|pls|m3u)(?:\\?[^"' <>\\\\]*)?/gi;
+  const direct = /https?:[^"' <>]+/gi;
   for (const m of html.matchAll(direct)) addCandidate(map, m[0], base, "HTML direct URL");
   const attrs = /\\b(href|src|data-src|data-url|data-stream|data-audio|data-file)\\s*=\\s*["']([^"']+)["']/gi;
   for (const m of html.matchAll(attrs)) {
@@ -117,7 +117,7 @@ function extractFromScriptText(source, base) {
   const feeds = new Set();
   const widgets = new Set();
   const text = source.replace(/\\\\u0026/gi, "&").replace(/\\\\u002f/gi, "/").replace(/\\\\\\\\/g, "\\\\");
-  const direct = /https?:\\/\\/[^"'\\s<>\\\\]+/gi;
+  const direct = /https?:[^"' <>]+/gi;
   for (const m of text.matchAll(direct)) addCandidate(map, m[0].replace(/[),;]+$/, ""), base, "JavaScript URL");
   const keyed = /(?:file|source|src|streamUrl|stream_url|audioUrl|audio_url|hls|playlist|url)\\s*[:=]\\s*["']([^"']{8,1500})["']/gi;
   for (const m of text.matchAll(keyed)) {
