@@ -82,7 +82,7 @@ function extractFromScriptText(source, base) {
   const widgets = new Set();
   const text = source.replace(/\\u0026/gi, "&").replace(/\\u002f/gi, "/").replace(/\\\\/g, "\\");
   const patterns = [
-    /https?:\/\/[^"'\\s<>]+/gi,
+    /https?:\/\/[^"'\s<>\\]+/gi,
     /(?:file|source|src|streamUrl|stream_url|audioUrl|audio_url|hls|mp3|playlist|url)\s*[:=]\s*["']([^"']{8,1000})["']/gi
   ];
   for (const pattern of patterns) {
