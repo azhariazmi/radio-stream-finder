@@ -19,15 +19,15 @@ button,input{font:inherit}button{cursor:pointer;border:0;border-radius:12px;padd
 </head>
 <body>
 <main class="wrap">
-<header class="hero"><div class="logo">🎧</div><div><h1>Radio Stream Finder</h1><p>Give us a station name or radio website URL. We'll find its audio URL.</p></div></header>
+<header class="hero"><div class="logo">🎧</div><div><h1>Radio Stream Finder</h1><p>Give us a station name. We'll find its audio URL.</p></div></header>
 <section class="panel">
 <div class="eyebrow">Audio URL Discovery · Stage 1</div>
 <h2>🔎 Find a radio station</h2>
 <form id="searchForm" class="searchrow">
-<input id="stationName" class="field" type="text" minlength="2" maxlength="500" placeholder="Station name or https://radio-website.com/…" autocomplete="off" required>
+<input id="stationName" class="field" type="search" minlength="2" maxlength="100" placeholder="Try: Suria FM, Hitz FM, BBC Radio 1…" autocomplete="off" required>
 <button id="searchBtn" type="submit">Find audio URL</button>
 </form>
-<p class="hint">Enter a station name to search Radio Browser, or paste a public radio website URL to scan its page for audio links. Website scanning follows linked player pages and inspects page HTML and same-origin JavaScript. Results show possible audio-stream URLs only; playback must still be tested.</p>
+<p class="hint">Searches Radio Browser's public station index. Results include resolved stream candidates, format and directory status. A directory status is not a guarantee of playback.</p>
 <div id="message" class="message" aria-live="polite"></div>
 </section>
 <div class="toolbar"><h2>Discovery results</h2><span id="resultCount" class="count">No search yet</span></div>
@@ -42,51 +42,33 @@ let currentResults=[];
 function render(rows){
  currentResults=rows||[];
  $("#resultCount").textContent=currentResults.length+" candidate"+(currentResults.length===1?"":"s");
- if(!currentResults.length){$("#results").innerHTML='<div class="empty">No audio or player candidates found. Try another station page URL.</div>';return}
+ if(!currentResults.length){$("#results").innerHTML='<div class="empty">No matching stations found. Try another station name.</div>';return}
  $("#results").innerHTML=currentResults.map((x,i)=>{
-  const url=x.streamUrl||x.url||"";
-  const kind=x.type||"audio";
-  const canTest=kind==="audio"||kind==="possible-audio";
-  const badges=[kind==="audio"?"Direct audio format":kind==="possible-audio"?"Possible audio endpoint":kind==="player"?"Player / embed":"Candidate",x.confidence?("Confidence: "+x.confidence):"Not playback-verified"];
-  return '<article class="card" data-index="'+i+'"><div class="cardtop"><div class="stationicon">'+(kind==="player"?"🧩":"📻")+'</div><div class="stationtitle"><h3>'+esc(x.name||"Discovered candidate")+'</h3><div class="meta">'+esc(x.discoveredFrom||x.source||"Website scan")+'</div></div></div><div class="streamlabel">DISCOVERED '+esc(kind.toUpperCase())+' URL</div><a class="streamurl" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(url)+'</a><div class="badges">'+badges.map((b,j)=>'<span class="badge '+(j===1?'status':'')+'">'+esc(b)+'</span>').join("")+'</div><div class="actions"><button class="secondary" data-copy="'+i+'">Copy URL</button>'+(canTest?'<button data-play="'+i+'">▶ Test audio</button>':'<span class="meta">Open this player source to inspect it manually</span>')+'</div><audio class="audio hidden" controls preload="none"></audio><div class="hint">'+(canTest?"Playback is not confirmed until the browser reports audio playback.":"Player links are not direct audio streams.")+'</div></article>';
+  const meta=[x.country,x.language,x.bitrate?x.bitrate+" kbps":""].filter(Boolean).join(" · ");
+  const badges=[x.format||"Unknown format",x.directoryStatus||"Status unknown","Not playback-verified"];
+  return '<article class="card" data-index="'+i+'"><div class="cardtop"><div class="stationicon">📻</div><div class="stationtitle"><h3>'+esc(x.name)+'</h3><div class="meta">'+esc(meta||"Radio station")+'</div></div></div><div class="streamlabel">DISCOVERED AUDIO URL</div><a class="streamurl" href="'+esc(x.streamUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(x.streamUrl)+'</a><div class="badges">'+badges.map((b,j)=>'<span class="badge '+(j===1?'status':'')+'">'+esc(b)+'</span>').join("")+'</div><div class="actions"><button class="secondary" data-copy="'+i+'">Copy URL</button><button data-play="'+i+'">▶ Test audio</button>'+(x.homepage?'<a href="'+esc(x.homepage)+'" target="_blank" rel="noopener noreferrer">Station website ↗</a>':'')+'</div><audio class="audio hidden" controls preload="none"></audio><div class="hint">Source: '+esc(x.source||"Radio Browser")+' · A resolved URL can still be blocked, expired or incompatible with your browser.</div></article>';
  }).join("");
 }
 $("#searchForm").addEventListener("submit",async e=>{
  e.preventDefault();
- const input=$("#stationName").value.trim(),btn=$("#searchBtn"),msg=$("#message");
- if(input.length<2)return;
- const isUrl=/^https?:\/\//i.test(input);
- if(isUrl){
-  try { const parsed=new URL(input); if(!["http:","https:"].includes(parsed.protocol))throw new Error(); }
-  catch { msg.className="message error";msg.textContent="Enter a valid public HTTP or HTTPS website URL.";return; }
- }
- btn.disabled=true;btn.textContent=isUrl?"Scanning website…":"Searching…";msg.className="message";msg.textContent=isUrl?"Inspecting the website for audio stream links…":"Searching radio station sources…";
- $("#resultCount").textContent=isUrl?"Scanning":"Searching";$("#results").innerHTML='<div class="empty">Discovering audio URL candidates…</div>';
+ const name=$("#stationName").value.trim(),btn=$("#searchBtn"),msg=$("#message");
+ if(name.length<2)return;
+ btn.disabled=true;btn.textContent="Searching…";msg.className="message";msg.textContent="Searching radio station sources…";
+ $("#resultCount").textContent="Searching";$("#results").innerHTML='<div class="empty">Looking for matching stations…</div>';
  try{
-  let response,data;
-  if(isUrl){
-   response=await fetch(API+"scan",{method:"POST",headers:{"content-type":"application/json",accept:"application/json"},body:JSON.stringify({url:input})});
-   data=await response.json();
-   if(!response.ok||!data.success)throw new Error(data.error||"Website scan failed.");
-   const found=data.result||{};
-   const rows=(found.candidates||[]).map(item=>({name:found.station||new URL(input).hostname,url:item.url,type:item.type,confidence:item.confidence,discoveredFrom:item.discoveredFrom}))
-   render(rows);
-   msg.textContent=found.note||("Website scan completed. Found "+rows.length+" candidate audio URL(s).");
-  }else{
-   response=await fetch(API+"search?name="+encodeURIComponent(input),{headers:{accept:"application/json"}});
-   data=await response.json();
-   if(!response.ok||!data.success)throw new Error(data.error||"Search failed.");
-   render(data.result.results||[]);
-   msg.textContent=data.note||"Search completed.";
-  }
- }catch(err){msg.className="message error";msg.textContent=err.message;$("#resultCount").textContent="Scan failed";$("#results").innerHTML='<div class="empty">Could not discover audio URLs. Please check the input and try again.</div>'}
+  const response=await fetch(API+"search?name="+encodeURIComponent(name),{headers:{accept:"application/json"}});
+  const data=await response.json();
+  if(!response.ok||!data.success)throw new Error(data.error||"Search failed.");
+  render(data.result.results||[]);
+  msg.textContent=data.note||"Search completed.";
+ }catch(err){msg.className="message error";msg.textContent=err.message;$("#resultCount").textContent="Search failed";$("#results").innerHTML='<div class="empty">Could not retrieve station results. Please try again.</div>'}
  finally{btn.disabled=false;btn.textContent="Find audio URL"}
 });
 $("#results").addEventListener("click",async e=>{
  const copy=e.target.closest("[data-copy]");
- if(copy){const item=currentResults[Number(copy.dataset.copy)];if(!item)return;try{await navigator.clipboard.writeText(item.streamUrl||item.url);copy.textContent="Copied ✓"}catch{copy.textContent="Copy unavailable"}}
+ if(copy){const item=currentResults[Number(copy.dataset.copy)];if(!item)return;try{await navigator.clipboard.writeText(item.streamUrl);copy.textContent="Copied ✓"}catch{copy.textContent="Copy unavailable"}}
  const play=e.target.closest("[data-play]");
- if(play){const card=play.closest(".card"),audio=card.querySelector("audio"),item=currentResults[Number(play.dataset.play)];if(!item)return;audio.src=item.streamUrl||item.url;audio.classList.remove("hidden");play.textContent="Loading audio…";audio.onplaying=()=>{play.textContent="Playing ✓"};audio.onerror=()=>{play.textContent="Playback failed";};audio.oncanplay=()=>{if(audio.paused)play.textContent="▶ Play audio"};audio.play().catch(()=>{play.textContent="Tap to play";audio.controls=true});}
+ if(play){const card=play.closest(".card"),audio=card.querySelector("audio"),item=currentResults[Number(play.dataset.play)];if(!item)return;audio.src=item.streamUrl;audio.classList.remove("hidden");audio.play().catch(()=>{audio.controls=true});}
 });
 </script>
 </body>
