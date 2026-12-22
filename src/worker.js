@@ -56,9 +56,13 @@ function decodeUrl(s) {
 }
 function normalizeCandidate(raw, base) {
   try {
-    const value = decodeUrl(String(raw || "").trim()).replace(/[\\\\u0000-\\\\u001f]/g, "");
+    let value = decodeUrl(String(raw || "").trim()).replace(/[\u0000-\u001f]/g, "");
+    // Reject malformed scheme-like strings instead of resolving them as relative paths.
+    if (/^https?\/\//i.test(value) || /^https?:[^/]/i.test(value)) return null;
+    value = value.replace(/^[("' \t]+|[)"',;\s]+$/g, "");
     const u = new URL(value, base);
     if (!["http:", "https:"].includes(u.protocol) || u.username || u.password) return null;
+    if (u.pathname.split("/").some(part => /^https?$/i.test(part))) return null;
     u.hash = "";
     return u.href;
   } catch { return null; }
@@ -66,12 +70,16 @@ function normalizeCandidate(raw, base) {
 function candidateKind(url, context = "") {
   const u = new URL(url);
   const path = (u.pathname + u.search).toLowerCase();
+  // Static page assets must never be presented as audio streams.
+  if (/\.(css|js|mjs|map|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|html?)(?:$|[?&])/i.test(path)) return "page";
   if (/\.(mp3|aac|m4a|ogg|opus|flac|wav|m3u8|pls|m3u)(?:$|[?&])/i.test(path)) return "audio";
   if (/\.(rss|xml)(?:$|[?&])/i.test(path) || /feed|rss/i.test(context + " " + url)) return "feed";
   if (/player|widget|embed|iframe|\/play(?:\/|$)|\/listen(?:\/|$)/i.test(context + " " + url)) return "player";
-  if (/(streamtheworld|zeno\.fm|radiojar|radiomatik|icecast|shoutcast|radioca\.st)/i.test(u.hostname + u.pathname) &&
-      /stream|live|listen|radio|audio|mount|channel|player/i.test(u.hostname + u.pathname)) return "possible-audio";
-  if (/\/stream(?:\/|$)/i.test(u.pathname) && (u.port || /radio|stream|cast/i.test(u.hostname))) return "possible-audio";
+  const host = u.hostname.toLowerCase();
+  const providerHost = /(streamtheworld|zeno\.fm|radiojar|radiomatik|icecast|shoutcast|radioca\.st)/i.test(host);
+  const streamPath = /(?:^|\/)(?:stream|live|listen|audio|mount|channel|player)(?:\/|$)/i.test(u.pathname);
+  if (providerHost && streamPath) return "possible-audio";
+  if (/\/stream(?:\/|$)/i.test(u.pathname) && (u.port || /radio|stream|cast/i.test(host))) return "possible-audio";
   return "page";
 }
 
