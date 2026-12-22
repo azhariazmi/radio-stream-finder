@@ -53,7 +53,7 @@ $("#searchForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const input=$("#stationName").value.trim(),btn=$("#searchBtn"),msg=$("#message");
  if(input.length<2)return;
- const isUrl=/^https?:\\/\\//i.test(input);
+ const isUrl=/^https?:\/\//i.test(input);
  if(isUrl){
   try { const parsed=new URL(input); if(!["http:","https:"].includes(parsed.protocol))throw new Error(); }
   catch { msg.className="message error";msg.textContent="Enter a valid public HTTP or HTTPS website URL.";return; }
@@ -67,7 +67,7 @@ $("#searchForm").addEventListener("submit",async e=>{
    data=await response.json();
    if(!response.ok||!data.success)throw new Error(data.error||"Website scan failed.");
    const found=data.result||{};
-   const rows=(found.streams||[]).map((streamUrl,i)=>({name:found.station||new URL(input).hostname,streamUrl,format:/\\.m3u8(?:$|\\?)/i.test(streamUrl)?"HLS":/\\.aac(?:$|\\?)/i.test(streamUrl)?"AAC":/\\.ogg(?:$|\\?)/i.test(streamUrl)?"OGG":"Unknown",country:"",language:"",bitrate:null,directoryStatus:"Extracted from website HTML",source:"Website scan",homepage:found.target||input}));
+   const rows=(found.streams||[]).map((streamUrl,i)=>({name:found.station||new URL(input).hostname,streamUrl,format:/\.m3u8(?:$|\?)/i.test(streamUrl)?"HLS":/\.aac(?:$|\?)/i.test(streamUrl)?"AAC":/\.ogg(?:$|\?)/i.test(streamUrl)?"OGG":"Unknown",country:"",language:"",bitrate:null,directoryStatus:"Extracted from website HTML",source:"Website scan",homepage:found.target||input}));
    render(rows);
    msg.textContent=found.note||("Website scan completed. Found "+rows.length+" candidate audio URL(s).");
   }else{
