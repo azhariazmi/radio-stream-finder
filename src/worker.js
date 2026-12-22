@@ -54,51 +54,84 @@ async function fetchPage(url) {
 function decodeUrl(s) {
   return s.replace(/&amp;/g, "&").replace(/&#x3D;/gi, "=").replace(/&quot;/g, '"');
 }
+function normalizeCandidate(raw, base) {
+  try {
+    const value = decodeUrl(String(raw || "").trim()).replace(/[\\\\u0000-\\\\u001f]/g, "");
+    const u = new URL(value, base);
+    if (!["http:", "https:"].includes(u.protocol) || u.username || u.password) return null;
+    u.hash = "";
+    return u.href;
+  } catch { return null; }
+}
+function candidateKind(url, context = "") {
+  const u = new URL(url);
+  const path = (u.pathname + u.search).toLowerCase();
+  if (/\\.(mp3|aac|m4a|ogg|opus|flac|wav|m3u8|pls|m3u)(?:$|[?&])/i.test(path)) return "audio";
+  if (/\\.(rss|xml)(?:$|[?&])/i.test(path) || /feed|rss/i.test(context + " " + url)) return "feed";
+  if (/player|widget|embed|iframe/i.test(context + " " + url)) return "player";
+  if (/(streamtheworld|zeno\\.fm|radiojar|radiomatik|icecast|shoutcast)/i.test(u.hostname + u.pathname) &&
+      /stream|live|listen|radio|audio|mount|channel|player/i.test(u.hostname + u.pathname)) return "possible-audio";
+  return "page";
+}
+function addCandidate(map, raw, base, context = "HTML") {
+  const url = normalizeCandidate(raw, base);
+  if (!url) return;
+  const kind = candidateKind(url, context);
+  if (kind === "page") return;
+  const prior = map.get(url);
+  const confidence = kind === "audio" ? "high" : kind === "possible-audio" ? "medium" : "low";
+  if (!prior || (confidence === "high" && prior.confidence !== "high")) {
+    map.set(url, { url, type: kind, confidence, discoveredFrom: context });
+  }
+}
 function extract(html, base) {
-  const streams = new Set();
+  const map = new Map();
   const feeds = new Set();
   const widgets = new Set();
-  const direct = /https?:\/\/[^"' <>]+?\.(?:mp3|aac|m4a|ogg|opus|flac|m3u8|pls|m3u)(?:\?[^"' <>]*)?/gi;
-  for (const m of html.matchAll(direct)) {
-    try { streams.add(new URL(decodeUrl(m[0]), base).href); } catch {}
-  }
-  const attrs = /\b(?:href|src|url)\s*=\s*["']([^"']+)["']/gi;
+  const direct = /https?:\\/\\/[^"' <>\\\\]+?\\.(?:mp3|aac|m4a|ogg|opus|flac|wav|m3u8|pls|m3u)(?:\\?[^"' <>\\\\]*)?/gi;
+  for (const m of html.matchAll(direct)) addCandidate(map, m[0], base, "HTML direct URL");
+  const attrs = /\\b(href|src|data-src|data-url|data-stream|data-audio|data-file)\\s*=\\s*["']([^"']+)["']/gi;
   for (const m of html.matchAll(attrs)) {
-    const raw = decodeUrl(m[1]);
-    try {
-      const u = new URL(raw, base);
-      if (/\.(?:rss|xml)(?:$|\?)/i.test(u.pathname) || /feed|rss/i.test(u.href)) feeds.add(u.href);
-      if (u.hostname !== new URL(base).hostname && /widget|player|embed/i.test(u.href)) widgets.add(u.href);
-      if (/\.(?:mp3|aac|m4a|ogg|opus|flac|m3u8|pls|m3u)$/i.test(u.pathname)) streams.add(u.href);
-    } catch {}
+    const raw = decodeUrl(m[2]);
+    const url = normalizeCandidate(raw, base);
+    if (!url) continue;
+    const kind = candidateKind(url, m[1] + " " + raw);
+    if (kind === "feed") feeds.add(url);
+    else if (kind === "player") widgets.add(url);
+    else if (kind === "audio" || kind === "possible-audio") addCandidate(map, url, base, "HTML " + m[1]);
   }
-  return { streams: [...streams].slice(0, 100), feeds: [...feeds].slice(0, 50), widgets: [...widgets].slice(0, 50) };
+  for (const m of html.matchAll(/<iframe\\b[^>]*\\bsrc\\s*=\\s*["']([^"']+)["']/gi)) {
+    const url = normalizeCandidate(m[1], base);
+    if (url) widgets.add(url);
+  }
+  for (const m of html.matchAll(/<script\\b[^>]*\\bsrc\\s*=\\s*["']([^"']+)["']/gi)) {
+    const url = normalizeCandidate(m[1], base);
+    if (url && new URL(url).origin !== new URL(base).origin) widgets.add(url);
+  }
+  return { candidates: [...map.values()], feeds: [...feeds], widgets: [...widgets] };
 }
 
 
 function extractFromScriptText(source, base) {
-  const streams = new Set();
+  const map = new Map();
   const feeds = new Set();
   const widgets = new Set();
-  const text = source.replace(/\\u0026/gi, "&").replace(/\\u002f/gi, "/").replace(/\\\\/g, "\\");
-  const patterns = [
-    /https?:\/\/[^"'\s<>\\]+/gi,
-    /(?:file|source|src|streamUrl|stream_url|audioUrl|audio_url|hls|mp3|playlist|url)\s*[:=]\s*["']([^"']{8,1000})["']/gi
-  ];
-  for (const pattern of patterns) {
-    for (const match of text.matchAll(pattern)) {
-      const raw = decodeUrl(match[1] || match[0]).replace(/[),;]+$/, "");
-      try {
-        const u = new URL(raw, base);
-        if (!/^https?:$/.test(u.protocol)) continue;
-        if (/\.(?:mp3|aac|m4a|ogg|opus|flac|m3u8|pls|m3u)(?:$|\?)/i.test(u.href) ||
-            /(?:streamtheworld|zeno\.fm|icecast|shoutcast|radiojar|radiomatik)/i.test(u.hostname + u.pathname)) streams.add(u.href);
-        else if (/widget|player|embed/i.test(u.href)) widgets.add(u.href);
-        else if (/feed|rss/i.test(u.href)) feeds.add(u.href);
-      } catch {}
+  const text = source.replace(/\\\\u0026/gi, "&").replace(/\\\\u002f/gi, "/").replace(/\\\\\\\\/g, "\\\\");
+  const direct = /https?:\\/\\/[^"'\\s<>\\\\]+/gi;
+  for (const m of text.matchAll(direct)) addCandidate(map, m[0].replace(/[),;]+$/, ""), base, "JavaScript URL");
+  const keyed = /(?:file|source|src|streamUrl|stream_url|audioUrl|audio_url|hls|playlist|url)\\s*[:=]\\s*["']([^"']{8,1500})["']/gi;
+  for (const m of text.matchAll(keyed)) {
+    const url = normalizeCandidate(m[1], base);
+    if (!url) continue;
+    const kind = candidateKind(url, m[0]);
+    if (kind === "feed") feeds.add(url);
+    else if (kind === "player") widgets.add(url);
+    else if (kind === "audio" || kind === "possible-audio" || /^(file|source|src|streamUrl|stream_url|audioUrl|audio_url|hls|playlist)\\s*[:=]/i.test(m[0])) {
+      const confidence = kind === "audio" ? "high" : "medium";
+      map.set(url, { url, type: kind === "page" ? "possible-audio" : kind, confidence, discoveredFrom: "JavaScript player configuration" });
     }
   }
-  return { streams: [...streams], feeds: [...feeds], widgets: [...widgets] };
+  return { candidates: [...map.values()], feeds: [...feeds], widgets: [...widgets] };
 }
 async function inspectSameOriginScripts(html, pageUrl) {
   const page = new URL(pageUrl);
@@ -110,7 +143,7 @@ async function inspectSameOriginScripts(html, pageUrl) {
     } catch {}
   }
   const unique = [...new Set(refs)].slice(0, 8);
-  const combined = { streams: new Set(), feeds: new Set(), widgets: new Set(), inspectedScripts: 0 };
+  const combined = { candidates: new Map(), feeds: new Set(), widgets: new Set(), inspectedScripts: 0 };
   for (const scriptUrl of unique) {
     const safe = safePublicUrl(scriptUrl);
     if (!safe || safe.origin !== page.origin) continue;
@@ -141,13 +174,13 @@ async function inspectSameOriginScripts(html, pageUrl) {
       for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
       const source = new TextDecoder().decode(bytes);
       const found = extractFromScriptText(source, safe.href);
-      for (const value of found.streams) combined.streams.add(value);
+      for (const item of found.candidates) { const prior = combined.candidates.get(item.url); if (!prior || item.confidence === "high") combined.candidates.set(item.url, item); }
       for (const value of found.feeds) combined.feeds.add(value);
       for (const value of found.widgets) combined.widgets.add(value);
       combined.inspectedScripts++;
     } catch {} finally { clearTimeout(timer); }
   }
-  return { streams: [...combined.streams], feeds: [...combined.feeds], widgets: [...combined.widgets], inspectedScripts: combined.inspectedScripts };
+  return { candidates: [...combined.candidates.values()], feeds: [...combined.feeds], widgets: [...combined.widgets], inspectedScripts: combined.inspectedScripts };
 }
 
 async function searchRadioBrowser(name) {
@@ -221,26 +254,32 @@ async function scan(env, target) {
   const { text, finalUrl } = await fetchPage(url.href);
   const found = extract(text, finalUrl);
   const scriptFound = await inspectSameOriginScripts(text, finalUrl);
-  found.streams = [...new Set([...found.streams, ...scriptFound.streams])].slice(0, 100);
+  const merged = new Map();
+  for (const item of [...found.candidates, ...scriptFound.candidates]) {
+    const prior = merged.get(item.url);
+    if (!prior || item.confidence === "high") merged.set(item.url, item);
+  }
+  const candidates = [...merged.values()].slice(0, 100);
+  const streams = candidates.filter(x => x.type === "audio" || x.type === "possible-audio").map(x => x.url);
   found.feeds = [...new Set([...found.feeds, ...scriptFound.feeds])].slice(0, 50);
   found.widgets = [...new Set([...found.widgets, ...scriptFound.widgets])].slice(0, 50);
-  const host = url.hostname.replace(/^www\./, "");
+  const host = url.hostname.replace(/^www\\./, "");
   let sourceId = null;
   const source = await env.DB.prepare("SELECT id FROM sources WHERE base_url LIKE ? LIMIT 1").bind("%" + host + "%").first();
   if (source) sourceId = source.id;
-  const stationName = url.hostname.replace(/^www\./, "").split(".")[0].replace(/[-_]/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+  const stationName = url.hostname.replace(/^www\\./, "").split(".")[0].replace(/[-_]/g, " ").replace(/\\b\\w/g, c => c.toUpperCase());
   let stationId = null;
-  if (found.streams.length) {
+  if (streams.length) {
     const existing = await env.DB.prepare("SELECT id FROM stations WHERE website_url = ? LIMIT 1").bind(url.origin).first();
     if (existing) stationId = existing.id;
     else {
       const ins = await env.DB.prepare("INSERT INTO stations (name, website_url, country, source_id, discovered_from) VALUES (?, ?, 'Malaysia', ?, ?)").bind(stationName, url.origin, sourceId, finalUrl).run();
       stationId = ins.meta.last_row_id;
     }
-    for (const streamUrl of found.streams) {
+    for (const streamUrl of streams) {
       const path = new URL(streamUrl).pathname.toLowerCase();
-      const format = path.endsWith(".m3u8") ? "HLS" : path.endsWith(".pls") ? "PLS" : path.endsWith(".m3u") ? "M3U" : path.match(/\.aac$/) ? "AAC" : path.match(/\.ogg$/) ? "OGG" : "MP3";
-      const provider = /streamtheworld/i.test(streamUrl) ? "StreamTheWorld" : /shoutcast/i.test(streamUrl) ? "SHOUTcast" : /icecast/i.test(streamUrl) ? "Icecast" : null;
+      const format = path.endsWith(".m3u8") ? "HLS" : path.endsWith(".pls") ? "PLS" : path.endsWith(".m3u") ? "M3U" : /\\.aac$/.test(path) ? "AAC" : /\\.ogg$/.test(path) ? "OGG" : /\\.(m4a|mp3)$/.test(path) ? "MP3/AAC" : "Unknown";
+      const provider = /streamtheworld/i.test(streamUrl) ? "StreamTheWorld" : /shoutcast/i.test(streamUrl) ? "SHOUTcast" : /icecast/i.test(streamUrl) ? "Icecast" : /zeno\\.fm/i.test(streamUrl) ? "Zeno" : null;
       await env.DB.prepare("INSERT INTO streams (station_id, stream_url, format, stream_type, provider, status) SELECT ?, ?, ?, 'live', ?, 'unverified' WHERE NOT EXISTS (SELECT 1 FROM streams WHERE station_id = ? AND stream_url = ?)").bind(stationId, streamUrl, format, provider, stationId, streamUrl).run();
     }
   }
@@ -251,7 +290,12 @@ async function scan(env, target) {
     await env.DB.prepare("INSERT INTO widgets (station_id, widget_type, widget_url, source_url) SELECT ?, 'iframe', ?, ? WHERE NOT EXISTS (SELECT 1 FROM widgets WHERE widget_url = ? AND source_url = ?)").bind(stationId, widget, finalUrl, widget, finalUrl).run();
   }
   await env.DB.prepare("UPDATE sources SET last_scanned_at = CURRENT_TIMESTAMP WHERE id = ?").bind(sourceId || -1).run();
-  return { target: finalUrl, station: found.streams.length ? stationName : null, stationId, ...found, inspectedScripts: scriptFound.inspectedScripts, note: scriptFound.inspectedScripts ? `Inspected page HTML and ${scriptFound.inspectedScripts} same-origin JavaScript file(s). Discovered URLs remain unverified; cross-origin embeds and runtime-generated requests may not be visible.` : "Inspected page HTML. No same-origin JavaScript assets were available to inspect. Discovered URLs remain unverified; cross-origin embeds and runtime-generated requests may not be visible." };
+  return {
+    target: finalUrl, station: streams.length ? stationName : null, stationId,
+    candidates, streams, feeds: found.feeds, widgets: found.widgets,
+    inspectedScripts: scriptFound.inspectedScripts,
+    note: `Inspected page HTML and ${scriptFound.inspectedScripts} same-origin JavaScript file(s). Found ${candidates.length} unique classified candidate(s). Audio candidates remain unverified; cross-origin player internals and runtime-generated requests may not be visible.`
+  };
 }
 export default {
   async fetch(request, env) {
