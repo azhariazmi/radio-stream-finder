@@ -27,7 +27,7 @@ button,input{font:inherit}button{cursor:pointer;border:0;border-radius:12px;padd
 <input id="stationName" class="field" type="text" minlength="2" maxlength="500" placeholder="Station name or https://radio-website.com/…" autocomplete="off" required>
 <button id="searchBtn" type="submit">Find audio URL</button>
 </form>
-<p class="hint">Enter a station name to search Radio Browser, or paste a public radio website URL to scan its page for audio links. Website scanning checks page HTML and a limited number of same-origin JavaScript player files. Cross-origin embeds and runtime-generated requests may still require a provider adapter.</p>
+<p class="hint">Enter a station name to search Radio Browser, or paste a public radio website URL to scan its page for audio links. Website scanning follows linked player pages and inspects page HTML and same-origin JavaScript. Results show possible audio-stream URLs only; playback must still be tested.</p>
 <div id="message" class="message" aria-live="polite"></div>
 </section>
 <div class="toolbar"><h2>Discovery results</h2><span id="resultCount" class="count">No search yet</span></div>
@@ -69,7 +69,7 @@ $("#searchForm").addEventListener("submit",async e=>{
    data=await response.json();
    if(!response.ok||!data.success)throw new Error(data.error||"Website scan failed.");
    const found=data.result||{};
-   const rows=[...(found.candidates||[]).map(item=>({name:found.station||new URL(input).hostname,url:item.url,type:item.type,confidence:item.confidence,discoveredFrom:item.discoveredFrom})),...(found.widgets||[]).map(url=>({name:"Embedded player",url,type:"player",confidence:"low",discoveredFrom:"Cross-origin iframe / player reference"}))]
+   const rows=(found.candidates||[]).map(item=>({name:found.station||new URL(input).hostname,url:item.url,type:item.type,confidence:item.confidence,discoveredFrom:item.discoveredFrom}))
    render(rows);
    msg.textContent=found.note||("Website scan completed. Found "+rows.length+" candidate audio URL(s).");
   }else{
