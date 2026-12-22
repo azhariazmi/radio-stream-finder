@@ -19,15 +19,15 @@ button,input{font:inherit}button{cursor:pointer;border:0;border-radius:12px;padd
 </head>
 <body>
 <main class="wrap">
-<header class="hero"><div class="logo">🎧</div><div><h1>Radio Stream Finder</h1><p>Give us a station name. We'll find its audio URL.</p></div></header>
+<header class="hero"><div class="logo">🎧</div><div><h1>Radio Stream Finder</h1><p>Give us a station name or radio website URL. We'll find its audio URL.</p></div></header>
 <section class="panel">
 <div class="eyebrow">Audio URL Discovery · Stage 1</div>
 <h2>🔎 Find a radio station</h2>
 <form id="searchForm" class="searchrow">
-<input id="stationName" class="field" type="search" minlength="2" maxlength="100" placeholder="Try: Suria FM, Hitz FM, BBC Radio 1…" autocomplete="off" required>
+<input id="stationName" class="field" type="text" minlength="2" maxlength="500" placeholder="Station name or https://radio-website.com/…" autocomplete="off" required>
 <button id="searchBtn" type="submit">Find audio URL</button>
 </form>
-<p class="hint">Searches Radio Browser's public station index. Results include resolved stream candidates, format and directory status. A directory status is not a guarantee of playback.</p>
+<p class="hint">Enter a station name to search Radio Browser, or paste a public radio website URL to scan its page for audio links. Website scanning currently checks page HTML; JavaScript-only players may need a dedicated provider adapter.</p>
 <div id="message" class="message" aria-live="polite"></div>
 </section>
 <div class="toolbar"><h2>Discovery results</h2><span id="resultCount" class="count">No search yet</span></div>
@@ -51,17 +51,33 @@ function render(rows){
 }
 $("#searchForm").addEventListener("submit",async e=>{
  e.preventDefault();
- const name=$("#stationName").value.trim(),btn=$("#searchBtn"),msg=$("#message");
- if(name.length<2)return;
- btn.disabled=true;btn.textContent="Searching…";msg.className="message";msg.textContent="Searching radio station sources…";
- $("#resultCount").textContent="Searching";$("#results").innerHTML='<div class="empty">Looking for matching stations…</div>';
+ const input=$("#stationName").value.trim(),btn=$("#searchBtn"),msg=$("#message");
+ if(input.length<2)return;
+ const isUrl=/^https?:\\/\\//i.test(input);
+ if(isUrl){
+  try { const parsed=new URL(input); if(!["http:","https:"].includes(parsed.protocol))throw new Error(); }
+  catch { msg.className="message error";msg.textContent="Enter a valid public HTTP or HTTPS website URL.";return; }
+ }
+ btn.disabled=true;btn.textContent=isUrl?"Scanning website…":"Searching…";msg.className="message";msg.textContent=isUrl?"Inspecting the website for audio stream links…":"Searching radio station sources…";
+ $("#resultCount").textContent=isUrl?"Scanning":"Searching";$("#results").innerHTML='<div class="empty">Discovering audio URL candidates…</div>';
  try{
-  const response=await fetch(API+"search?name="+encodeURIComponent(name),{headers:{accept:"application/json"}});
-  const data=await response.json();
-  if(!response.ok||!data.success)throw new Error(data.error||"Search failed.");
-  render(data.result.results||[]);
-  msg.textContent=data.note||"Search completed.";
- }catch(err){msg.className="message error";msg.textContent=err.message;$("#resultCount").textContent="Search failed";$("#results").innerHTML='<div class="empty">Could not retrieve station results. Please try again.</div>'}
+  let response,data;
+  if(isUrl){
+   response=await fetch(API+"scan",{method:"POST",headers:{"content-type":"application/json",accept:"application/json"},body:JSON.stringify({url:input})});
+   data=await response.json();
+   if(!response.ok||!data.success)throw new Error(data.error||"Website scan failed.");
+   const found=data.result||{};
+   const rows=(found.streams||[]).map((streamUrl,i)=>({name:found.station||new URL(input).hostname,streamUrl,format:/\\.m3u8(?:$|\\?)/i.test(streamUrl)?"HLS":/\\.aac(?:$|\\?)/i.test(streamUrl)?"AAC":/\\.ogg(?:$|\\?)/i.test(streamUrl)?"OGG":"Unknown",country:"",language:"",bitrate:null,directoryStatus:"Extracted from website HTML",source:"Website scan",homepage:found.target||input}));
+   render(rows);
+   msg.textContent=found.note||("Website scan completed. Found "+rows.length+" candidate audio URL(s).");
+  }else{
+   response=await fetch(API+"search?name="+encodeURIComponent(input),{headers:{accept:"application/json"}});
+   data=await response.json();
+   if(!response.ok||!data.success)throw new Error(data.error||"Search failed.");
+   render(data.result.results||[]);
+   msg.textContent=data.note||"Search completed.";
+  }
+ }catch(err){msg.className="message error";msg.textContent=err.message;$("#resultCount").textContent="Scan failed";$("#results").innerHTML='<div class="empty">Could not discover audio URLs. Please check the input and try again.</div>'}
  finally{btn.disabled=false;btn.textContent="Find audio URL"}
 });
 $("#results").addEventListener("click",async e=>{
