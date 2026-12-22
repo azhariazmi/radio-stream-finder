@@ -251,7 +251,7 @@ async function scan(env, target) {
     await env.DB.prepare("INSERT INTO widgets (station_id, widget_type, widget_url, source_url) SELECT ?, 'iframe', ?, ? WHERE NOT EXISTS (SELECT 1 FROM widgets WHERE widget_url = ? AND source_url = ?)").bind(stationId, widget, finalUrl, widget, finalUrl).run();
   }
   await env.DB.prepare("UPDATE sources SET last_scanned_at = CURRENT_TIMESTAMP WHERE id = ?").bind(sourceId || -1).run();
-  return { target: finalUrl, station: found.streams.length ? stationName : null, stationId, ...found, note: "Discovered URLs are unverified. Some JavaScript players and cross-origin embeds cannot be inspected by this scanner." };
+  return { target: finalUrl, station: found.streams.length ? stationName : null, stationId, ...found, inspectedScripts: scriptFound.inspectedScripts, note: scriptFound.inspectedScripts ? `Inspected page HTML and ${scriptFound.inspectedScripts} same-origin JavaScript file(s). Discovered URLs remain unverified; cross-origin embeds and runtime-generated requests may not be visible.` : "Inspected page HTML. No same-origin JavaScript assets were available to inspect. Discovered URLs remain unverified; cross-origin embeds and runtime-generated requests may not be visible." };
 }
 export default {
   async fetch(request, env) {
