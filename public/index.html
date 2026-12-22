@@ -42,11 +42,13 @@ let currentResults=[];
 function render(rows){
  currentResults=rows||[];
  $("#resultCount").textContent=currentResults.length+" candidate"+(currentResults.length===1?"":"s");
- if(!currentResults.length){$("#results").innerHTML='<div class="empty">No matching stations found. Try another station name.</div>';return}
+ if(!currentResults.length){$("#results").innerHTML='<div class="empty">No audio or player candidates found. Try another station page URL.</div>';return}
  $("#results").innerHTML=currentResults.map((x,i)=>{
-  const meta=[x.country,x.language,x.bitrate?x.bitrate+" kbps":""].filter(Boolean).join(" · ");
-  const badges=[x.format||"Unknown format",x.directoryStatus||"Status unknown","Not playback-verified"];
-  return '<article class="card" data-index="'+i+'"><div class="cardtop"><div class="stationicon">📻</div><div class="stationtitle"><h3>'+esc(x.name)+'</h3><div class="meta">'+esc(meta||"Radio station")+'</div></div></div><div class="streamlabel">DISCOVERED AUDIO URL</div><a class="streamurl" href="'+esc(x.streamUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(x.streamUrl)+'</a><div class="badges">'+badges.map((b,j)=>'<span class="badge '+(j===1?'status':'')+'">'+esc(b)+'</span>').join("")+'</div><div class="actions"><button class="secondary" data-copy="'+i+'">Copy URL</button><button data-play="'+i+'">▶ Test audio</button>'+(x.homepage?'<a href="'+esc(x.homepage)+'" target="_blank" rel="noopener noreferrer">Station website ↗</a>':'')+'</div><audio class="audio hidden" controls preload="none"></audio><div class="hint">Source: '+esc(x.source||"Radio Browser")+' · A resolved URL can still be blocked, expired or incompatible with your browser.</div></article>';
+  const url=x.streamUrl||x.url||"";
+  const kind=x.type||"audio";
+  const canTest=kind==="audio"||kind==="possible-audio";
+  const badges=[kind==="audio"?"Direct audio format":kind==="possible-audio"?"Possible audio endpoint":kind==="player"?"Player / embed":"Candidate",x.confidence?("Confidence: "+x.confidence):"Not playback-verified"];
+  return '<article class="card" data-index="'+i+'"><div class="cardtop"><div class="stationicon">'+(kind==="player"?"🧩":"📻")+'</div><div class="stationtitle"><h3>'+esc(x.name||"Discovered candidate")+'</h3><div class="meta">'+esc(x.discoveredFrom||x.source||"Website scan")+'</div></div></div><div class="streamlabel">DISCOVERED '+esc(kind.toUpperCase())+' URL</div><a class="streamurl" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(url)+'</a><div class="badges">'+badges.map((b,j)=>'<span class="badge '+(j===1?'status':'')+'">'+esc(b)+'</span>').join("")+'</div><div class="actions"><button class="secondary" data-copy="'+i+'">Copy URL</button>'+(canTest?'<button data-play="'+i+'">▶ Test audio</button>':'<span class="meta">Open this player source to inspect it manually</span>')+'</div><audio class="audio hidden" controls preload="none"></audio><div class="hint">'+(canTest?"Playback is not confirmed until the browser reports audio playback.":"Player links are not direct audio streams.")+'</div></article>';
  }).join("");
 }
 $("#searchForm").addEventListener("submit",async e=>{
@@ -67,7 +69,7 @@ $("#searchForm").addEventListener("submit",async e=>{
    data=await response.json();
    if(!response.ok||!data.success)throw new Error(data.error||"Website scan failed.");
    const found=data.result||{};
-   const rows=(found.streams||[]).map((streamUrl,i)=>({name:found.station||new URL(input).hostname,streamUrl,format:/\.m3u8(?:$|\?)/i.test(streamUrl)?"HLS":/\.aac(?:$|\?)/i.test(streamUrl)?"AAC":/\.ogg(?:$|\?)/i.test(streamUrl)?"OGG":"Unknown",country:"",language:"",bitrate:null,directoryStatus:"Extracted from website HTML",source:"Website scan",homepage:found.target||input}));
+   const rows=[...(found.candidates||[]).map(item=>({name:found.station||new URL(input).hostname,url:item.url,type:item.type,confidence:item.confidence,discoveredFrom:item.discoveredFrom})),...(found.widgets||[]).map(url=>({name:"Embedded player",url,type:"player",confidence:"low",discoveredFrom:"Cross-origin iframe / player reference"}))]
    render(rows);
    msg.textContent=found.note||("Website scan completed. Found "+rows.length+" candidate audio URL(s).");
   }else{
