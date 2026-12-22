@@ -75,6 +75,81 @@ function extract(html, base) {
   return { streams: [...streams].slice(0, 100), feeds: [...feeds].slice(0, 50), widgets: [...widgets].slice(0, 50) };
 }
 
+
+function extractFromScriptText(source, base) {
+  const streams = new Set();
+  const feeds = new Set();
+  const widgets = new Set();
+  const text = source.replace(/\\\\\\\\u0026/gi, "&").replace(/\\\\u002f/gi, "/").replace(/\\\\\\\\\\\\/g, "\\\\");
+  const patterns = [
+    /https?:\\/\\/[^"'\\s<>\\\\]+/gi,
+    /(?:file|source|src|streamUrl|stream_url|audioUrl|audio_url|hls|mp3|playlist|url)\\s*[:=]\\s*["']([^"']{8,1000})["']/gi
+  ];
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) {
+      const raw = decodeUrl(match[1] || match[0]).replace(/[),;]+$/, "");
+      try {
+        const u = new URL(raw, base);
+        if (!/^https?:$/.test(u.protocol)) continue;
+        if (/\\.(?:mp3|aac|m4a|ogg|opus|flac|m3u8|pls|m3u)(?:$|\\?)/i.test(u.href) ||
+            /(?:streamtheworld|zeno\\.fm|icecast|shoutcast|radiojar|radiomatik)/i.test(u.hostname + u.pathname)) streams.add(u.href);
+        else if (/widget|player|embed/i.test(u.href)) widgets.add(u.href);
+        else if (/feed|rss/i.test(u.href)) feeds.add(u.href);
+      } catch {}
+    }
+  }
+  return { streams: [...streams], feeds: [...feeds], widgets: [...widgets] };
+}
+async function inspectSameOriginScripts(html, pageUrl) {
+  const page = new URL(pageUrl);
+  const refs = [];
+  for (const m of html.matchAll(/<script\\b[^>]*\\bsrc\\s*=\\s*["']([^"']+)["'][^>]*>/gi)) {
+    try {
+      const u = new URL(decodeUrl(m[1]), pageUrl);
+      if (u.origin === page.origin && /\\.m?js(?:$|\\?)/i.test(u.href)) refs.push(u.href);
+    } catch {}
+  }
+  const unique = [...new Set(refs)].slice(0, 8);
+  const combined = { streams: new Set(), feeds: new Set(), widgets: new Set(), inspectedScripts: 0 };
+  for (const scriptUrl of unique) {
+    const safe = safePublicUrl(scriptUrl);
+    if (!safe || safe.origin !== page.origin) continue;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch(safe.href, {
+        redirect: "manual", signal: controller.signal,
+        headers: { "user-agent": "AzhariRadioStreamFinder/1.2", "accept": "application/javascript,text/javascript,text/plain,*/*;q=0.2" }
+      });
+      if (!response.ok || response.status >= 300) continue;
+      const type = response.headers.get("content-type") || "";
+      if (type && !/(javascript|ecmascript|text\\/plain|octet-stream)/i.test(type)) continue;
+      const reader = response.body?.getReader();
+      if (!reader) continue;
+      const chunks = [];
+      let size = 0;
+      while (size < 500_000) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const part = value.slice(0, 500_000 - size);
+        chunks.push(part); size += part.length;
+        if (part.length !== value.length) break;
+      }
+      try { await reader.cancel(); } catch {}
+      const bytes = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+      const source = new TextDecoder().decode(bytes);
+      const found = extractFromScriptText(source, safe.href);
+      for (const value of found.streams) combined.streams.add(value);
+      for (const value of found.feeds) combined.feeds.add(value);
+      for (const value of found.widgets) combined.widgets.add(value);
+      combined.inspectedScripts++;
+    } catch {} finally { clearTimeout(timer); }
+  }
+  return { streams: [...combined.streams], feeds: [...combined.feeds], widgets: [...combined.widgets], inspectedScripts: combined.inspectedScripts };
+}
+
 async function searchRadioBrowser(name) {
   const params = new URLSearchParams({
     name,
@@ -145,6 +220,10 @@ async function scan(env, target) {
   if (!url) throw new Error("Enter a valid public HTTP or HTTPS URL.");
   const { text, finalUrl } = await fetchPage(url.href);
   const found = extract(text, finalUrl);
+  const scriptFound = await inspectSameOriginScripts(text, finalUrl);
+  found.streams = [...new Set([...found.streams, ...scriptFound.streams])].slice(0, 100);
+  found.feeds = [...new Set([...found.feeds, ...scriptFound.feeds])].slice(0, 50);
+  found.widgets = [...new Set([...found.widgets, ...scriptFound.widgets])].slice(0, 50);
   const host = url.hostname.replace(/^www\./, "");
   let sourceId = null;
   const source = await env.DB.prepare("SELECT id FROM sources WHERE base_url LIKE ? LIMIT 1").bind("%" + host + "%").first();
