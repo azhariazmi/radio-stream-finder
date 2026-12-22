@@ -27,7 +27,7 @@ button,input{font:inherit}button{cursor:pointer;border:0;border-radius:12px;padd
 <input id="stationName" class="field" type="text" minlength="2" maxlength="500" placeholder="Station name or https://radio-website.com/…" autocomplete="off" required>
 <button id="searchBtn" type="submit">Find audio URL</button>
 </form>
-<p class="hint">Enter a station name to search Radio Browser, or paste a public radio website URL to scan its page for audio links. Website scanning currently checks page HTML; JavaScript-only players may need a dedicated provider adapter.</p>
+<p class="hint">Enter a station name to search Radio Browser, or paste a public radio website URL to scan its page for audio links. Website scanning checks page HTML and a limited number of same-origin JavaScript player files. Cross-origin embeds and runtime-generated requests may still require a provider adapter.</p>
 <div id="message" class="message" aria-live="polite"></div>
 </section>
 <div class="toolbar"><h2>Discovery results</h2><span id="resultCount" class="count">No search yet</span></div>
