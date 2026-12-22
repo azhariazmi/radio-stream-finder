@@ -137,33 +137,33 @@ function extractFromScriptText(source, base) {
     const kind = candidateKind(url, m[0]);
     if (kind === "feed") feeds.add(url);
     else if (kind === "player") widgets.add(url);
-    else if (kind === "audio" || kind === "possible-audio" || /^(file|source|src|streamUrl|stream_url|audioUrl|audio_url|hls|playlist)\s*[:=]/i.test(m[0])) {
+    else if (kind === "audio" || kind === "possible-audio") {
       const confidence = kind === "audio" ? "high" : "medium";
-      map.set(url, { url, type: kind === "page" ? "possible-audio" : kind, confidence, discoveredFrom: "JavaScript player configuration" });
+      map.set(url, { url, type: kind, confidence, discoveredFrom: "JavaScript player configuration" });
     }
   }
   return { candidates: [...map.values()], feeds: [...feeds], widgets: [...widgets] };
 }
-async function inspectSameOriginScripts(html, pageUrl) {
+async function inspectPageScripts(html, pageUrl) {
   const page = new URL(pageUrl);
   const refs = [];
   for (const m of html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)) {
     try {
       const u = new URL(decodeUrl(m[1]), pageUrl);
-      if (u.origin === page.origin && /\.m?js(?:$|\?)/i.test(u.href)) refs.push(u.href);
+      if (/\.m?js(?:$|\?)/i.test(u.href)) refs.push(u.href);
     } catch {}
   }
-  const unique = [...new Set(refs)].slice(0, 8);
+  const unique = [...new Set(refs)].slice(0, 12);
   const combined = { candidates: new Map(), feeds: new Set(), widgets: new Set(), inspectedScripts: 0 };
   for (const scriptUrl of unique) {
     const safe = safePublicUrl(scriptUrl);
-    if (!safe || safe.origin !== page.origin) continue;
+    if (!safe) continue;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
     try {
       const response = await fetch(safe.href, {
         redirect: "manual", signal: controller.signal,
-        headers: { "user-agent": "AzhariRadioStreamFinder/1.2", "accept": "application/javascript,text/javascript,text/plain,*/*;q=0.2" }
+        headers: { "user-agent": "AzhariRadioStreamFinder/1.3", "accept": "application/javascript,text/javascript,text/plain,*/*;q=0.2" }
       });
       if (!response.ok || response.status >= 300) continue;
       const type = response.headers.get("content-type") || "";
@@ -267,7 +267,7 @@ async function inspectPlayerPages(playerUrls) {
     try {
       const page = await fetchPage(safe.href);
       const found = extract(page.text, page.finalUrl);
-      const scripts = await inspectSameOriginScripts(page.text, page.finalUrl);
+      const scripts = await inspectPageScripts(page.text, page.finalUrl);
       combined.inspectedPages++;
       combined.inspectedScripts += scripts.inspectedScripts;
       for (const item of [...found.candidates, ...scripts.candidates]) {
@@ -285,7 +285,7 @@ async function scan(env, target) {
   if (!url) throw new Error("Enter a valid public HTTP or HTTPS URL.");
   const { text, finalUrl } = await fetchPage(url.href);
   const found = extract(text, finalUrl);
-  const scriptFound = await inspectSameOriginScripts(text, finalUrl);
+  const scriptFound = await inspectPageScripts(text, finalUrl);
   const playerFound = await inspectPlayerPages(found.players);
   const merged = new Map();
   for (const item of [...found.candidates, ...scriptFound.candidates, ...playerFound.candidates]) {
@@ -328,7 +328,7 @@ async function scan(env, target) {
     candidates, streams, feeds: found.feeds, widgets: found.widgets,
     inspectedScripts: scriptFound.inspectedScripts + playerFound.inspectedScripts,
     inspectedPlayerPages: playerFound.inspectedPages,
-    note: `Inspected page HTML, ${scriptFound.inspectedScripts + playerFound.inspectedScripts} same-origin JavaScript file(s), and ${playerFound.inspectedPages} linked player page(s). Showing only possible audio-stream URLs; ordinary page and player links are hidden. Results remain unverified until playback is tested.`
+    note: `Inspected page HTML, ${scriptFound.inspectedScripts + playerFound.inspectedScripts} JavaScript file(s) including external player scripts, and ${playerFound.inspectedPages} linked player page(s). Showing only possible audio-stream URLs; ordinary page and player links are hidden. Results remain unverified until playback is tested.`
   };
 }
 export default {
