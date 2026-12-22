@@ -95,7 +95,7 @@ async function searchRadioBrowser(name) {
     try {
       const response = await fetch(host + "/json/stations/search?" + params.toString(), {
         method: "GET",
-        redirect: "error",
+        redirect: "follow",
         signal: controller.signal,
         headers: {
           "accept": "application/json",
