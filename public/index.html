@@ -36,6 +36,15 @@
 </main>
 <script>
 const $=s=>document.querySelector(s);let active="stations",cache={};
+const API_BASE="https://radio-stream-finder.azhari-mystudio.workers.dev";
+async function apiFetch(path,options={}){
+ const response=await fetch(API_BASE+path,options);
+ const raw=await response.text();
+ let data;
+ try{data=JSON.parse(raw)}catch{throw new Error("API returned a non-JSON response (HTTP "+response.status+"): "+raw.slice(0,140).replace(/\\s+/g," "))}
+ if(!response.ok||data.success===false)throw new Error(data.error||("API request failed (HTTP "+response.status+")"));
+ return data;
+}
 const labels={stations:"Stations",streams:"Streams",podcasts:"Podcasts",widgets:"Widgets",sources:"Sources",scans:"Scan history"};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function link(u){return /^https?:\/\//i.test(u||"")?'<a class="url" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+esc(u)+'</a>':'<span class="url">'+esc(u)+'</span>'}
@@ -50,7 +59,7 @@ function render(){
  }).join("");
 }
 async function load(type){
- const r=await fetch("/api/"+type);const d=await r.json();if(!d.success)throw Error(d.error||"Could not load "+type);cache[type]=d.results||[];render();
+ const d=await apiFetch("/api/"+type);cache[type]=d.results||[];render();
 }
 async function refresh(){
  $("#results").innerHTML='<div class="empty">Refreshing…</div>';
@@ -59,12 +68,12 @@ async function refresh(){
 }
 $("#scanForm").addEventListener("submit",async e=>{
  e.preventDefault();const btn=$("#scanBtn"),msg=$("#message");btn.disabled=true;msg.textContent="Scanning page…";
- try{const r=await fetch("/api/scan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({url:$("#scanUrl").value.trim()})});const d=await r.json();if(!d.success)throw Error(d.error||"Scan failed");const x=d.result;msg.textContent="Scan complete · "+x.streams.length+" streams · "+x.feeds.length+" feeds · "+x.widgets.length+" widgets. "+x.note;msg.className="message";await refresh();if(x.streams.length){active="streams";document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.type===active));render()}}
+ try{const d=await apiFetch("/api/scan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({url:$("#scanUrl").value.trim()})});const x=d.result;msg.textContent="Scan complete · "+x.streams.length+" streams · "+x.feeds.length+" feeds · "+x.widgets.length+" widgets. "+x.note;msg.className="message";await refresh();if(x.streams.length){active="streams";document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.type===active));render()}}
  catch(err){msg.textContent=err.message;msg.className="message error"}finally{btn.disabled=false}
 });
 $("#tabs").addEventListener("click",e=>{const b=e.target.closest("[data-type]");if(!b)return;active=b.dataset.type;document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));render()});
 $("#search").addEventListener("input",render);$("#refresh").addEventListener("click",refresh);
-$("#export").addEventListener("click",()=>location.href="/api/export?type="+encodeURIComponent(active)+"&format="+encodeURIComponent($("#exportFormat").value));
+$("#export").addEventListener("click",()=>location.href=API_BASE+"/api/export?type="+encodeURIComponent(active)+"&format="+encodeURIComponent($("#exportFormat").value));
 $("#results").addEventListener("click",async e=>{
  const c=e.target.closest("[data-copy]");if(c){try{await navigator.clipboard.writeText(c.dataset.copy);c.textContent="Copied ✓"}catch{c.textContent="Copy unavailable"}}
  const p=e.target.closest("[data-play]");if(p){const w=window.open("","_blank");if(w)w.document.write('<title>Stream test</title><audio controls autoplay src="'+esc(p.dataset.play)+'"></audio><p>If playback does not start, the stream may block browser playback or require a compatible player.</p>')}
