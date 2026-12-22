@@ -80,10 +80,10 @@ function extractFromScriptText(source, base) {
   const streams = new Set();
   const feeds = new Set();
   const widgets = new Set();
-  const text = source.replace(/\\\\\\\\u0026/gi, "&").replace(/\\\\u002f/gi, "/").replace(/\\\\\\\\\\\\/g, "\\\\");
+  const text = source.replace(/\\u0026/gi, "&").replace(/\\u002f/gi, "/").replace(/\\\\/g, "\\");
   const patterns = [
-    /https?:\\/\\/[^"'\\s<>\\\\]+/gi,
-    /(?:file|source|src|streamUrl|stream_url|audioUrl|audio_url|hls|mp3|playlist|url)\\s*[:=]\\s*["']([^"']{8,1000})["']/gi
+    /https?:\/\/[^"'\\s<>]+/gi,
+    /(?:file|source|src|streamUrl|stream_url|audioUrl|audio_url|hls|mp3|playlist|url)\s*[:=]\s*["']([^"']{8,1000})["']/gi
   ];
   for (const pattern of patterns) {
     for (const match of text.matchAll(pattern)) {
@@ -91,8 +91,8 @@ function extractFromScriptText(source, base) {
       try {
         const u = new URL(raw, base);
         if (!/^https?:$/.test(u.protocol)) continue;
-        if (/\\.(?:mp3|aac|m4a|ogg|opus|flac|m3u8|pls|m3u)(?:$|\\?)/i.test(u.href) ||
-            /(?:streamtheworld|zeno\\.fm|icecast|shoutcast|radiojar|radiomatik)/i.test(u.hostname + u.pathname)) streams.add(u.href);
+        if (/\.(?:mp3|aac|m4a|ogg|opus|flac|m3u8|pls|m3u)(?:$|\?)/i.test(u.href) ||
+            /(?:streamtheworld|zeno\.fm|icecast|shoutcast|radiojar|radiomatik)/i.test(u.hostname + u.pathname)) streams.add(u.href);
         else if (/widget|player|embed/i.test(u.href)) widgets.add(u.href);
         else if (/feed|rss/i.test(u.href)) feeds.add(u.href);
       } catch {}
@@ -103,10 +103,10 @@ function extractFromScriptText(source, base) {
 async function inspectSameOriginScripts(html, pageUrl) {
   const page = new URL(pageUrl);
   const refs = [];
-  for (const m of html.matchAll(/<script\\b[^>]*\\bsrc\\s*=\\s*["']([^"']+)["'][^>]*>/gi)) {
+  for (const m of html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)) {
     try {
       const u = new URL(decodeUrl(m[1]), pageUrl);
-      if (u.origin === page.origin && /\\.m?js(?:$|\\?)/i.test(u.href)) refs.push(u.href);
+      if (u.origin === page.origin && /\.m?js(?:$|\?)/i.test(u.href)) refs.push(u.href);
     } catch {}
   }
   const unique = [...new Set(refs)].slice(0, 8);
@@ -123,7 +123,7 @@ async function inspectSameOriginScripts(html, pageUrl) {
       });
       if (!response.ok || response.status >= 300) continue;
       const type = response.headers.get("content-type") || "";
-      if (type && !/(javascript|ecmascript|text\\/plain|octet-stream)/i.test(type)) continue;
+      if (type && !/(javascript|ecmascript|text\/plain|octet-stream)/i.test(type)) continue;
       const reader = response.body?.getReader();
       if (!reader) continue;
       const chunks = [];
