@@ -66,10 +66,10 @@ function normalizeCandidate(raw, base) {
 function candidateKind(url, context = "") {
   const u = new URL(url);
   const path = (u.pathname + u.search).toLowerCase();
-  if (/\\.(mp3|aac|m4a|ogg|opus|flac|wav|m3u8|pls|m3u)(?:$|[?&])/i.test(path)) return "audio";
-  if (/\\.(rss|xml)(?:$|[?&])/i.test(path) || /feed|rss/i.test(context + " " + url)) return "feed";
+  if (/\.(mp3|aac|m4a|ogg|opus|flac|wav|m3u8|pls|m3u)(?:$|[?&])/i.test(path)) return "audio";
+  if (/\.(rss|xml)(?:$|[?&])/i.test(path) || /feed|rss/i.test(context + " " + url)) return "feed";
   if (/player|widget|embed|iframe/i.test(context + " " + url)) return "player";
-  if (/(streamtheworld|zeno\\.fm|radiojar|radiomatik|icecast|shoutcast)/i.test(u.hostname + u.pathname) &&
+  if (/(streamtheworld|zeno\.fm|radiojar|radiomatik|icecast|shoutcast)/i.test(u.hostname + u.pathname) &&
       /stream|live|listen|radio|audio|mount|channel|player/i.test(u.hostname + u.pathname)) return "possible-audio";
   return "page";
 }
@@ -90,7 +90,7 @@ function extract(html, base) {
   const widgets = new Set();
   const direct = /https?:[^"' <>]+/gi;
   for (const m of html.matchAll(direct)) addCandidate(map, m[0], base, "HTML direct URL");
-  const attrs = /\\b(href|src|data-src|data-url|data-stream|data-audio|data-file)\\s*=\\s*["']([^"']+)["']/gi;
+  const attrs = /\b(href|src|data-src|data-url|data-stream|data-audio|data-file)\s*=\s*["']([^"']+)["']/gi;
   for (const m of html.matchAll(attrs)) {
     const raw = decodeUrl(m[2]);
     const url = normalizeCandidate(raw, base);
@@ -100,11 +100,11 @@ function extract(html, base) {
     else if (kind === "player") widgets.add(url);
     else if (kind === "audio" || kind === "possible-audio") addCandidate(map, url, base, "HTML " + m[1]);
   }
-  for (const m of html.matchAll(/<iframe\\b[^>]*\\bsrc\\s*=\\s*["']([^"']+)["']/gi)) {
+  for (const m of html.matchAll(/<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {
     const url = normalizeCandidate(m[1], base);
     if (url) widgets.add(url);
   }
-  for (const m of html.matchAll(/<script\\b[^>]*\\bsrc\\s*=\\s*["']([^"']+)["']/gi)) {
+  for (const m of html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {
     const url = normalizeCandidate(m[1], base);
     if (url && new URL(url).origin !== new URL(base).origin) widgets.add(url);
   }
@@ -119,14 +119,14 @@ function extractFromScriptText(source, base) {
   const text = source.replace(/\\\\u0026/gi, "&").replace(/\\\\u002f/gi, "/").replace(/\\\\\\\\/g, "\\\\");
   const direct = /https?:[^"' <>]+/gi;
   for (const m of text.matchAll(direct)) addCandidate(map, m[0].replace(/[),;]+$/, ""), base, "JavaScript URL");
-  const keyed = /(?:file|source|src|streamUrl|stream_url|audioUrl|audio_url|hls|playlist|url)\\s*[:=]\\s*["']([^"']{8,1500})["']/gi;
+  const keyed = /(?:file|source|src|streamUrl|stream_url|audioUrl|audio_url|hls|playlist|url)\s*[:=]\s*["']([^"']{8,1500})["']/gi;
   for (const m of text.matchAll(keyed)) {
     const url = normalizeCandidate(m[1], base);
     if (!url) continue;
     const kind = candidateKind(url, m[0]);
     if (kind === "feed") feeds.add(url);
     else if (kind === "player") widgets.add(url);
-    else if (kind === "audio" || kind === "possible-audio" || /^(file|source|src|streamUrl|stream_url|audioUrl|audio_url|hls|playlist)\\s*[:=]/i.test(m[0])) {
+    else if (kind === "audio" || kind === "possible-audio" || /^(file|source|src|streamUrl|stream_url|audioUrl|audio_url|hls|playlist)\s*[:=]/i.test(m[0])) {
       const confidence = kind === "audio" ? "high" : "medium";
       map.set(url, { url, type: kind === "page" ? "possible-audio" : kind, confidence, discoveredFrom: "JavaScript player configuration" });
     }
@@ -263,11 +263,11 @@ async function scan(env, target) {
   const streams = candidates.filter(x => x.type === "audio" || x.type === "possible-audio").map(x => x.url);
   found.feeds = [...new Set([...found.feeds, ...scriptFound.feeds])].slice(0, 50);
   found.widgets = [...new Set([...found.widgets, ...scriptFound.widgets])].slice(0, 50);
-  const host = url.hostname.replace(/^www\\./, "");
+  const host = url.hostname.replace(/^www\./, "");
   let sourceId = null;
   const source = await env.DB.prepare("SELECT id FROM sources WHERE base_url LIKE ? LIMIT 1").bind("%" + host + "%").first();
   if (source) sourceId = source.id;
-  const stationName = url.hostname.replace(/^www\\./, "").split(".")[0].replace(/[-_]/g, " ").replace(/\\b\\w/g, c => c.toUpperCase());
+  const stationName = url.hostname.replace(/^www\./, "").split(".")[0].replace(/[-_]/g, " ").replace(/\b\w/g, c => c.toUpperCase());
   let stationId = null;
   if (streams.length) {
     const existing = await env.DB.prepare("SELECT id FROM stations WHERE website_url = ? LIMIT 1").bind(url.origin).first();
@@ -278,8 +278,8 @@ async function scan(env, target) {
     }
     for (const streamUrl of streams) {
       const path = new URL(streamUrl).pathname.toLowerCase();
-      const format = path.endsWith(".m3u8") ? "HLS" : path.endsWith(".pls") ? "PLS" : path.endsWith(".m3u") ? "M3U" : /\\.aac$/.test(path) ? "AAC" : /\\.ogg$/.test(path) ? "OGG" : /\\.(m4a|mp3)$/.test(path) ? "MP3/AAC" : "Unknown";
-      const provider = /streamtheworld/i.test(streamUrl) ? "StreamTheWorld" : /shoutcast/i.test(streamUrl) ? "SHOUTcast" : /icecast/i.test(streamUrl) ? "Icecast" : /zeno\\.fm/i.test(streamUrl) ? "Zeno" : null;
+      const format = path.endsWith(".m3u8") ? "HLS" : path.endsWith(".pls") ? "PLS" : path.endsWith(".m3u") ? "M3U" : /\.aac$/.test(path) ? "AAC" : /\.ogg$/.test(path) ? "OGG" : /\.(m4a|mp3)$/.test(path) ? "MP3/AAC" : "Unknown";
+      const provider = /streamtheworld/i.test(streamUrl) ? "StreamTheWorld" : /shoutcast/i.test(streamUrl) ? "SHOUTcast" : /icecast/i.test(streamUrl) ? "Icecast" : /zeno\.fm/i.test(streamUrl) ? "Zeno" : null;
       await env.DB.prepare("INSERT INTO streams (station_id, stream_url, format, stream_type, provider, status) SELECT ?, ?, ?, 'live', ?, 'unverified' WHERE NOT EXISTS (SELECT 1 FROM streams WHERE station_id = ? AND stream_url = ?)").bind(stationId, streamUrl, format, provider, stationId, streamUrl).run();
     }
   }
@@ -305,7 +305,7 @@ export default {
       if (url.pathname === "/api/health") return json({ success: true, service: "Azhari Radio Stream Finder", database: !!env.DB });
 
       if (url.pathname === "/api/search" && request.method === "GET") {
-        const name = String(url.searchParams.get("name") || "").trim().replace(/\\s+/g, " ");
+        const name = String(url.searchParams.get("name") || "").trim().replace(/\s+/g, " ");
         if (name.length < 2 || name.length > 100) return json({ success: false, error: "Enter a station name between 2 and 100 characters." }, 400);
         const result = await searchRadioBrowser(name);
         return json({ success: true, result, note: "Stream URLs are directory-resolved candidates, not guaranteed playback. Test each URL in a compatible player." });
