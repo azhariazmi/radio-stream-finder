@@ -74,6 +74,72 @@ function extract(html, base) {
   }
   return { streams: [...streams].slice(0, 100), feeds: [...feeds].slice(0, 50), widgets: [...widgets].slice(0, 50) };
 }
+
+async function searchRadioBrowser(name) {
+  const params = new URLSearchParams({
+    name,
+    limit: "30",
+    hidebroken: "false",
+    order: "clickcount",
+    reverse: "true"
+  });
+  const hosts = [
+    "https://de1.api.radio-browser.info",
+    "https://fi1.api.radio-browser.info",
+    "https://fr1.api.radio-browser.info"
+  ];
+  let lastError = "Radio Browser is temporarily unavailable.";
+  for (const host of hosts) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 9000);
+    try {
+      const response = await fetch(host + "/json/stations/search?" + params.toString(), {
+        method: "GET",
+        redirect: "error",
+        signal: controller.signal,
+        headers: {
+          "accept": "application/json",
+          "user-agent": "AzhariRadioStreamFinder/1.1 (audio URL discovery)"
+        }
+      });
+      if (!response.ok) throw new Error("Radio Browser returned HTTP " + response.status);
+      const rows = await response.json();
+      if (!Array.isArray(rows)) throw new Error("Unexpected Radio Browser response.");
+      const seen = new Set();
+      const results = rows.map(row => {
+        const streamUrl = String(row.url_resolved || row.url || "").trim();
+        let parsed;
+        try { parsed = new URL(streamUrl); } catch { return null; }
+        if (!["http:", "https:"].includes(parsed.protocol) || seen.has(parsed.href)) return null;
+        seen.add(parsed.href);
+        return {
+          stationId: row.stationuuid || null,
+          name: row.name || "Unknown station",
+          streamUrl: parsed.href,
+          originalUrl: row.url || null,
+          format: String(row.codec || (row.hls ? "HLS" : "Unknown")).toUpperCase(),
+          bitrate: Number(row.bitrate) || null,
+          country: row.country || "",
+          countryCode: row.countrycode || "",
+          language: row.language || "",
+          tags: row.tags || "",
+          homepage: row.homepage || "",
+          favicon: row.favicon || "",
+          directoryStatus: row.lastcheckok === 1 ? "Reported online by Radio Browser" : row.lastcheckok === 0 ? "Reported offline by Radio Browser" : "No recent directory status",
+          verification: "unverified",
+          source: "Radio Browser"
+        };
+      }).filter(Boolean);
+      return { source: "Radio Browser", query: name, count: results.length, results };
+    } catch (error) {
+      lastError = error && error.name === "AbortError" ? "Radio Browser request timed out." : String(error.message || error);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw new Error(lastError);
+}
+
 async function scan(env, target) {
   const url = safePublicUrl(target);
   if (!url) throw new Error("Enter a valid public HTTP or HTTPS URL.");
@@ -114,6 +180,14 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
     try {
       if (url.pathname === "/api/health") return json({ success: true, service: "Azhari Radio Stream Finder", database: !!env.DB });
+
+      if (url.pathname === "/api/search" && request.method === "GET") {
+        const name = String(url.searchParams.get("name") || "").trim().replace(/\\s+/g, " ");
+        if (name.length < 2 || name.length > 100) return json({ success: false, error: "Enter a station name between 2 and 100 characters." }, 400);
+        const result = await searchRadioBrowser(name);
+        return json({ success: true, result, note: "Stream URLs are directory-resolved candidates, not guaranteed playback. Test each URL in a compatible player." });
+      }
+
       if (url.pathname === "/api/scan" && request.method === "POST") {
         const body = await request.json();
         const target = String(body.url || "").trim();
