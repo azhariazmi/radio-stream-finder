@@ -84,9 +84,9 @@ $("#searchForm").addEventListener("submit",async e=>{
 });
 $("#results").addEventListener("click",async e=>{
  const copy=e.target.closest("[data-copy]");
- if(copy){const item=currentResults[Number(copy.dataset.copy)];if(!item)return;try{await navigator.clipboard.writeText(item.streamUrl);copy.textContent="Copied ✓"}catch{copy.textContent="Copy unavailable"}}
+ if(copy){const item=currentResults[Number(copy.dataset.copy)];if(!item)return;try{await navigator.clipboard.writeText(item.streamUrl||item.url);copy.textContent="Copied ✓"}catch{copy.textContent="Copy unavailable"}}
  const play=e.target.closest("[data-play]");
- if(play){const card=play.closest(".card"),audio=card.querySelector("audio"),item=currentResults[Number(play.dataset.play)];if(!item)return;audio.src=item.streamUrl;audio.classList.remove("hidden");audio.play().catch(()=>{audio.controls=true});}
+ if(play){const card=play.closest(".card"),audio=card.querySelector("audio"),item=currentResults[Number(play.dataset.play)];if(!item)return;audio.src=item.streamUrl||item.url;audio.classList.remove("hidden");play.textContent="Loading audio…";audio.onplaying=()=>{play.textContent="Playing ✓"};audio.onerror=()=>{play.textContent="Playback failed";};audio.oncanplay=()=>{if(audio.paused)play.textContent="▶ Play audio"};audio.play().catch(()=>{play.textContent="Tap to play";audio.controls=true});}
 });
 </script>
 </body>
