@@ -115,10 +115,7 @@ function extract(html, base) {
     const url = normalizeCandidate(m[1], base);
     if (url) players.add(url);
   }
-  for (const m of html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {
-    const url = normalizeCandidate(m[1], base);
-    if (url && new URL(url).origin !== new URL(base).origin) widgets.add(url);
-  }
+  // Script assets are not widgets and must never appear in discovery results.
   return { candidates: [...map.values()], feeds: [...feeds], widgets: [...widgets], players: [...players] };
 }
 
